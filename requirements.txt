@@ -1,0 +1,3 @@
+grafana-foundation-sdk>=1759917919!11.6.0  
+grafana-client>=5.0.1         
+requests                       

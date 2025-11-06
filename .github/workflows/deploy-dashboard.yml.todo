@@ -1,0 +1,48 @@
+# name: Deploy Grafana Dashboard
+
+# on:
+#   push:
+#     branches:
+#       - main
+
+# jobs:
+#   deploy:
+#     runs-on: ubuntu-latest
+
+#     steps:
+#       - name: Checkout code
+#         uses: actions/checkout@v3
+
+#       - name: Set up Python
+#         uses: actions/setup-python@v4
+#         with:
+#           python-version: '3.x'
+      
+#       - name: Verify Python installation
+#         run: python --version
+
+#       - name: Download and Extract grafanactl
+#         run: |
+#           curl -L -o grafanactl-x86_64.tar.gz "https://github.com/grafana/grafanactl/releases/download/${{ vars.GRAFANACTL_VERSION }}/grafanactl_Linux_x86_64.tar.gz"
+#           tar -xzf grafanactl-x86_64.tar.gz
+#           chmod +x grafanactl
+#           sudo mv grafanactl /usr/local/bin/grafanactl
+
+#       - name: Generate Dashboard JSON
+#         working-directory: ./JetBrains_OaC
+#         run: python dashboard.py
+
+#       - name: Deploy Dashboard with grafanactl
+#         env:
+#           GRAFANA_URL: ${{ secrets.GRAFANA_URL }}
+#           GRAFANA_ORG_ID: ${{ secrets.GRAFANA_ORG_ID }}
+#           GRAFANA_TOKEN: ${{ secrets.GRAFANA_TOKEN}}
+#         run: |
+#           if [ -f dashboard.json ]; then
+#             echo "dashboard.json file found, deploying..."
+#             grafanactl resource push dashboards --path ./dashboard.json
+#           else
+#             echo "dashboard.json file not found!"
+#             exit 1
+#           fi
+#         working-directory: ./JetBrains_OaC

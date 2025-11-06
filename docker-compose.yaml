@@ -1,0 +1,123 @@
+services:
+  smtp:
+    image: ixdotai/smtp:v0.7.6
+    container_name: smtp
+    ports:
+      - 127.0.0.1:25:25
+    # env_file:
+    #   - ./environments/smtp.env
+  
+  postgres:
+    image: postgres:17
+    container_name: postgres
+    restart: always
+    environment:
+      POSTGRES_DB: my_data_db
+      POSTGRES_USER: my_data_user
+      POSTGRES_PASSWORD: my_data_pwd
+    ports:
+      - "5488:5432"
+    volumes:
+      - postgres:/var/lib/postgresql/data
+  
+  loki:
+    image: grafana/loki:3.4.3
+    container_name: loki
+    command:
+      [
+        "--validation.discover-service-name=[]",
+        "--validation.discover-log-levels=false",
+        "-config.file=/etc/loki/loki.yaml",
+      ]
+    volumes:
+      - ./loki:/etc/loki/
+    ports:
+      - "3100:3100"
+  
+  prometheus:
+    image: prom/prometheus:v3.2.1
+    container_name: prometheus
+    volumes:
+      - ./prometheus/:/etc/prometheus/
+    command:
+      - --web.enable-remote-write-receiver
+      - --config.file=/etc/prometheus/prometheus.yml
+    ports:
+      - "9090:9090"
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://localhost:9090/-/ready"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+  
+  alertmanager:
+    image: prom/alertmanager:v0.28.1
+    container_name: alertmanager
+    volumes:
+      - ./alertmanager:/etc/alertmanager/
+    ports:
+      - 9093:9093
+  
+  grafana:
+    image: grafana/grafana:${GRAFANA_VERSION:-12.2.0}
+    #image: grafana/grafana-oss:main
+    container_name: grafana
+    environment:
+      - GF_AUTH_ANONYMOUS_ORG_ROLE=Admin
+      - GF_AUTH_ANONYMOUS_ENABLED=true
+      - GF_AUTH_BASIC_ENABLED=false
+      - GF_SMTP_ENABLED=true
+      - GF_SMTP_HOST=smtp:25
+      - GF_SMTP_SKIP_VERIFY=true
+      - GF_FEATURE_TOGGLES_ENABLE=alertingCentralAlertHistory,sqlExpressions,alertingMigrationUI,grafanaManagedRecordingRules
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning
+      - ./dashboards:/var/lib/grafana/dashboards
+      - ./grafana/alerting:/etc/grafana/provisioning/alerting
+      - ./grafana/datasources:/etc/grafana/provisioning/datasources
+      - ./grafana/grafana.ini:/etc/grafana/grafana.ini
+
+    ports:
+      - 3000:3000
+
+
+
+  dashboard-generator:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: dashboard-generator
+    depends_on:
+      - grafana
+    volumes:
+      - ./dashboards:/dashboards
+      - ./requirements.txt:/app/requirements.txt
+      - ./dashboard.py:/app/dashboard.py
+    environment:
+      - PYTHONUNBUFFERED=1
+      - GRAFANA_URL=http://grafana:3000
+      - GRAFANA_USER=admin
+      - GRAFANA_PASS=admin
+    command: ["bash", "-c", "echo '>>> Generating Grafana dashboard via Python script...'; python3 dashboard.py;  echo '>>> Dashboard JSON generated successfully.'"]
+
+  k6:
+    image: ghcr.io/grafana/xk6-client-prometheus-remote:v0.3.1
+    container_name: k6
+    depends_on:
+      - prometheus
+    environment:
+      - K6_PROMETHEUS_REMOTE_URL=http://prometheus:9090/api/v1/write
+    volumes:
+      - ./testdata:/testdata
+    command: ["run", "/testdata/1.cpu-usage.js"]
+
+    
+
+
+volumes:
+  postgres:
+    driver: local
+
+
+
+
